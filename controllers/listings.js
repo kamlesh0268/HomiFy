@@ -1,7 +1,5 @@
 const Listing = require("../models/listing");
-const mbxGeocoding = require("@mapbox/mapbox-sdk/services/geocoding");
-const mapToken = process.env.MAP_TOKEN;
-const geoCodingClient = mbxGeocoding({ accessToken: mapToken });
+// Mapbox removed
 
 module.exports.index = async (req, res) => {
   let allListings = await Listing.find();
@@ -19,26 +17,18 @@ module.exports.showListing = async (req, res) => {
     .populate("owner");
   if (!listing) {
     req.flash("error", "Listing you requested for does not exist!");
-    res.redirect("/listings");
+    return res.redirect("/listings");
   }
   res.render("listings/show.ejs", { listing });
 };
 
 module.exports.createListing = async (req, res, next) => {
-  let response = await geoCodingClient
-    .forwardGeocode({
-      query: req.body.listing.location,
-      limit: 1,
-    })
-    .send();
-
   let url = req.file.path;
   let filename = req.file.filename;
-
   const newListing = new Listing(req.body.listing);
   newListing.owner = req.user._id;
   newListing.image = { filename, url };
-  newListing.geometry = response.body.features[0].geometry;
+  newListing.geometry = { type: "Point", coordinates: [0, 0] };
   await newListing.save();
   req.flash("success", "New listing created!");
   res.redirect("/listings");
@@ -49,7 +39,7 @@ module.exports.renderEditForm = async (req, res) => {
   let listing = await Listing.findById(id);
   if (!listing) {
     req.flash("error", "Listing you trying to edit for does not exist!");
-    res.redirect("/listings");
+    return res.redirect("/listings");
   }
   imageUrl = listing.image.url;
   imageUrl = imageUrl.replace("/upload", "/upload/w_250,h_160");
@@ -58,14 +48,7 @@ module.exports.renderEditForm = async (req, res) => {
 
 module.exports.updateListing = async (req, res, next) => {
   let { id } = req.params;
-  let response = await geoCodingClient
-    .forwardGeocode({
-      query: ` ${req.body.listing.location},${req.body.listing.country}`,
-      limit: 1,
-    })
-    .send();
-
-  req.body.listing.geometry = response.body.features[0].geometry;
+  req.body.listing.geometry = { type: "Point", coordinates: [0, 0] };
   let updatedListing = await Listing.findByIdAndUpdate(id, {
     ...req.body.listing,
   });
@@ -93,12 +76,12 @@ module.exports.filter = async (req, res, next) => {
 };
 
 module.exports.search = async (req, res) => {
+  let input = req.query.q.trim().replace(/\s+/g, " ");
   if (input == "" || input == " " || !input || input == undefined) {
     req.flash("error", "Please enter search query!");
-    res.redirect("/listings");
+    return res.redirect("/listings");
   }
 
-  let input = req.query.q.trim().replace(/\s+/g, " ");
   let data = input.split("");
   let element = "";
   let flag = false;
@@ -130,6 +113,7 @@ module.exports.search = async (req, res) => {
       return;
     }
   }
+
   if (allListings.length == 0) {
     allListings = await Listing.find({
       country: { $regex: element, $options: "i" },
@@ -165,6 +149,7 @@ module.exports.search = async (req, res) => {
       return;
     }
   }
+
   if (allListings.length == 0) {
     req.flash("error", "No listings found based on your search!");
     res.redirect("/listings");
